@@ -90,7 +90,7 @@ export function accountsScreen(results) {
     what: 'accounts', rows,
     headers: ['account', 'names', 'plan', 'sign-in', 'renews', 'found in'],
     footnotes: [
-      'names: its Chrome profile, then your own (portal alias <name> <who>)   ·   sign in: portal login claude|codex <who>',
+      'names: its Chrome profile, then your own (portal alias <name> <who>)   ·   sign in: portal login claude|codex|agy <who>',
     ],
   })
 }

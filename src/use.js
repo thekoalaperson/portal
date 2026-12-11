@@ -19,6 +19,7 @@ import { HOME, USE_SH } from './paths.js'
 import { readJson } from './platform.js'
 
 export const VAR = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME' }
+export const SWITCHABLE = Object.keys(VAR)
 const DEFAULT_DIR = { claude: join(HOME, '.claude'), codex: join(HOME, '.codex') }
 
 // What a person's setup is made of, as opposed to whose login it is. Logins

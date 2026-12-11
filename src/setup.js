@@ -8,6 +8,7 @@ import { discover, remember } from './discover.js'
 import { which } from './platform.js'
 import { snapshot } from './poll.js'
 import { needsSignIn } from './plan.js'
+import { PROVIDER_ORDER } from './providers/index.js'
 import { allRecipes } from './recipes.js'
 import { signIn } from './signin.js'
 import { bold, dim, green, red, yellow } from './ui/render.js'
@@ -37,7 +38,7 @@ async function conversation(cfg, all, { firstRun = false } = {}) {
 
   let accounts = all.filter(a => !a.hidden)
   const chrome = profiles()
-  const commands = [...new Set(['claude', 'codex', ...Object.values(allRecipes(cfg)).map(r => r.run[0])])]
+  const commands = [...new Set([...PROVIDER_ORDER, ...Object.values(allRecipes(cfg)).map(r => r.run[0])])]
   const toolLine = commands.map(t => which(t) ? `${tick} ${t}` : `${cross} ${dim(t)}`).join('  ')
   const fromOrca = accounts.filter(a => a.sources.includes('orca')).length
 
@@ -46,7 +47,7 @@ async function conversation(cfg, all, { firstRun = false } = {}) {
     : blocked ? yellow("can't read profiles") + dim(` · macOS blocks this terminal from Chrome's data — ${blockedFix()}, run setup again`)
     : chrome.length === 0 ? dim('no profiles yet')
     : `${chrome.length} profile${chrome.length === 1 ? '' : 's'}` + dim(' · ' + chrome.slice(0, 4).map(p => p.label).join(', ') + (chrome.length > 4 ? ` +${chrome.length - 4}` : ''))}`)
-  for (const provider of ['claude', 'codex']) {
+  for (const provider of PROVIDER_ORDER) {
     const mine = accounts.filter(a => a.provider === provider)
     say(`  ${provider.padEnd(7)}  ${mine.length ? `${mine.length} account${mine.length === 1 ? '' : 's'}` + dim(' · ' + mine.map(nameOf).join(', ')) : dim('none yet')}`)
   }
@@ -68,7 +69,7 @@ async function conversation(cfg, all, { firstRun = false } = {}) {
   if (!interactive()) {
     const width = Math.max(0, ...stuck.map(a => signInCommand(a).length))
     for (const a of stuck) say(`  ${signInCommand(a).padEnd(width)}  ` + dim(`${a.email} · opens in Chrome "${a.chrome?.label ?? 'default'}"`))
-    say(dim('add another account: portal login claude|codex <who>, or portal add in a terminal'))
+    say(dim(`add another account: portal login ${PROVIDER_ORDER.join('|')} <who>, or portal add in a terminal`))
     return finish(cfg, all)
   }
 
@@ -82,7 +83,7 @@ async function conversation(cfg, all, { firstRun = false } = {}) {
   // More accounts, until he says done.
   for (;;) {
     const first = accounts.length === 0
-    const want = await choose(first ? 'add your first account:' : 'add another account?', ['done', 'claude', 'codex'], {
+    const want = await choose(first ? 'add your first account:' : 'add another account?', ['done', ...PROVIDER_ORDER], {
       label: (x) => x === 'done' ? (first ? 'skip for now' : 'no, done') : `${x} account`, fallback: first ? 1 : 0,
     })
     if (want === 'done') break

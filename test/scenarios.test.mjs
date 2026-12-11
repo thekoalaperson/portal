@@ -320,7 +320,7 @@ test('Chrome profiles without an AI account can be named, opened and used for lo
     PORTAL_FIXTURE: join(dir, 'fixture.json') }
   writeFileSync(join(dir, 'fixture.json'), '[]')
 
-  assert.match(await runPortal(env, ['alias', 'ghw', 'GitHub Work']), /"ghw" → gh@company\.com · Chrome profile "GitHub Work", no Claude\/Codex account/)
+  assert.match(await runPortal(env, ['alias', 'ghw', 'GitHub Work']), /"ghw" → gh@company\.com · Chrome profile "GitHub Work", no Claude\/Codex\/agy account/)
   assert.match(await runPortal(env, ['alias', 'scratch', 'Scratch']), /"scratch" → Chrome "Scratch"/)
   assert.match(await runPortal(env, ['open', 'ghw', '--dry-run']), /--profile-directory=Profile 8"?$/m)
   assert.match(await runPortal(env, ['open', 'scratch', '--dry-run']), /--profile-directory=Profile 9"?$/m)
@@ -329,7 +329,7 @@ test('Chrome profiles without an AI account can be named, opened and used for lo
   assert.match(await runPortal(env, ['login', 'gh', 'ghw', '--dry-run']), /send the sign-in page to Chrome "GitHub Work": run: gh auth login/)
   assert.match(await runPortal(env, ['login', 'gcloud', 'ghw', '--dry-run']), /gcloud auth login gh@company\.com/)
   assert.match(await runPortal(env, ['login', 'claude', 'ghw', '--dry-run']), /bring up Chrome "GitHub Work".*claude auth login --claudeai --email gh@company\.com/)
-  assert.match(await runPortal(env, ['ghw']), /is the Chrome profile "GitHub Work" \(gh@company\.com\), with no Claude or Codex account/)
+  assert.match(await runPortal(env, ['ghw']), /is the Chrome profile "GitHub Work" \(gh@company\.com\), with no Claude, Codex or agy account/)
 
   const list = await runPortal(env, ['profiles'])
   assert.match(list, /GitHub Work\s+gh@company\.com\s+ghw\s+—/, list)

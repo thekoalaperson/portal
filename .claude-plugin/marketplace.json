@@ -7,8 +7,8 @@
     {
       "name": "portal",
       "source": "./plugin",
-      "description": "Claude/Codex accounts, limits and logins through the portal CLI"
+      "description": "Claude, Codex, and agy accounts, limits and logins through the portal CLI"
     }
   ],
-  "description": "portal: every Claude and Codex account, its limits and its Chrome profile, from the terminal or from Claude"
+  "description": "portal: every Claude, Codex, and agy account, its limits and its Chrome profile, from the terminal or from your agent"
 }

@@ -20,6 +20,7 @@ import { keyOf } from './config.js'
 import { profileFor } from './chrome.js'
 import { HOME, MAC } from './paths.js'
 import { jwtClaims, keychainUser, readJson } from './platform.js'
+import { statusSync as agyStatus } from './providers/agy.js'
 
 const ORCA_DATA = MAC ? join(HOME, 'Library/Application Support/orca') : join(HOME, '.config/orca')
 const ORCA_PARKED = 'Orca Claude Code Managed Credentials'
@@ -138,6 +139,8 @@ function defaultAccounts(known) {
     const c = codexIn(home, { isDefault })
     if (c?.email) out.push({ provider: 'codex', source: 'default', ...c })
   }
+  const agy = agyStatus()
+  if (agy?.email) out.push({ provider: 'agy', email: agy.email, source: 'default', creds: [{ kind: 'cli', home: null }], home: null })
   return out
 }
 
@@ -149,6 +152,7 @@ function portalAccounts(cfg) {
   const out = []
   for (const a of cfg.accounts) {
     if (!a.home || !existsSync(a.home)) continue
+    if (a.provider !== 'claude' && a.provider !== 'codex') continue
     const found = a.provider === 'claude' ? claudeIn(a.home) : codexIn(a.home)
     const email = found?.email ?? a.email
     if (email) out.push({ ...found, provider: a.provider, email, source: 'portal' })
@@ -183,7 +187,7 @@ export function discover(cfg) {
     }
     acct.sources.push(f.source)
     for (const c of f.creds ?? []) {
-      const id = c.kind === 'file' ? `file:${c.path}` : `kc:${c.service ?? `dir:${c.dir ?? '~'}`}|${c.user}`
+      const id = c.kind === 'file' ? `file:${c.path}` : c.kind === 'cli' ? `cli:${f.provider}` : `kc:${c.service ?? `dir:${c.dir ?? '~'}`}|${c.user}`
       if (!acct.creds.some(x => x.id === id)) acct.creds.push({ ...c, id, source: f.source })
     }
     acct.plan ??= f.plan ?? null

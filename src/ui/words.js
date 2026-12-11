@@ -23,6 +23,7 @@ export function planName(usage, account) {
     : raw.includes('team') ? 'Team'
     : raw.includes('enterprise') ? 'Enterprise'
     : raw.includes('business') ? 'Business'
+    : raw.includes('ultra') ? 'Ultra'
     : raw.includes('pro') ? 'Pro'
     : raw.includes('plus') ? 'Plus'
     : raw.includes('free') ? 'Free'
@@ -33,6 +34,7 @@ export function planName(usage, account) {
 
 export function windowLabel(kind) {
   if (kind === '5h') return '5 hours'
+  if (kind.startsWith('5h:')) return `5 hours · ${modelOf(kind)}`
   if (kind === 'weekly') return 'this week'
   if (kind.startsWith('weekly:')) return `week · ${modelOf(kind)}`
   if (kind.startsWith('monthly')) return 'this month'
