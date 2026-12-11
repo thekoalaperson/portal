@@ -1,5 +1,5 @@
 ---
-description: Which Claude/Codex account to use now, what's left on each, and when to switch
+description: Which Claude/Codex/agy account to use now, what's left on each, and when to switch
 allowed-tools: Bash(portal:*)
 ---
 

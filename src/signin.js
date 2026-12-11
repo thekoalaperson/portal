@@ -13,14 +13,20 @@ import { save } from './config.js'
 import { claudeIn, codexIn } from './discover.js'
 import { HOMES } from './paths.js'
 import { which } from './platform.js'
+import { statusSync as agyStatus } from './providers/agy.js'
 import { prepare, runPrepared, shellish } from './recipes.js'
 
 const INSTALL = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
   codex: 'npm install -g @openai/codex   (or: brew install codex)',
+  agy: 'https://antigravity.google/download',
 }
 
-const whoIsIn = (provider, home) => (provider === 'claude' ? claudeIn(home) : codexIn(home))?.email ?? null
+const whoIsIn = (provider, home) => (
+  provider === 'claude' ? claudeIn(home)
+  : provider === 'codex' ? codexIn(home)
+  : agyStatus({ requireDir: false })
+)?.email ?? null
 
 // The portal home already holding this person's login, if there is one.
 const homeFor = (cfg, provider, email) =>
@@ -30,19 +36,24 @@ export async function signIn(cfg, provider, { email, profile, dryRun = false, lo
   if (!which(provider)) {
     throw new Error(`${provider} is not installed. Install it, then run this again:\n  ${INSTALL[provider]}`)
   }
-  const home = (email && homeFor(cfg, provider, email)) ?? join(HOMES, `${provider}-${randomBytes(4).toString('hex')}`)
+  const isolated = provider === 'claude' || provider === 'codex'
+  const home = isolated
+    ? (email && homeFor(cfg, provider, email)) ?? join(HOMES, `${provider}-${randomBytes(4).toString('hex')}`)
+    : null
   const recipe = provider === 'claude'
     ? { run: ['claude', 'auth', 'login', '--claudeai', ...(email ? ['--email', email] : [])], browser: 'focus' }
-    : { run: ['codex', 'login'], browser: 'focus' }
-  const env = provider === 'claude' ? { CLAUDE_CONFIG_DIR: home } : { CODEX_HOME: home }
+    : provider === 'codex'
+      ? { run: ['codex', 'login'], browser: 'focus' }
+      : { run: ['agy', 'login'], browser: 'focus' }
+  const env = provider === 'claude' ? { CLAUDE_CONFIG_DIR: home } : provider === 'codex' ? { CODEX_HOME: home } : {}
   const prepared = prepare(recipe, { email, profile, env })
 
   const envText = Object.entries(env).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')
   if (dryRun) {
-    log(`would ${profile ? `bring up Chrome "${profile.label}", then ` : ''}run: ${envText} ${shellish(prepared.argv)}`)
+    log(`would ${profile ? `bring up Chrome "${profile.label}", then ` : ''}run: ${envText ? `${envText} ` : ''}${shellish(prepared.argv)}`)
     return null
   }
-  mkdirSync(home, { recursive: true })
+  if (home) mkdirSync(home, { recursive: true })
   if (profile) log(`signing in through Chrome "${profile.label}"${email ? ` as ${email}` : ''} …`)
   const r = await runPrepared(prepared, profile)
   if (r.error) throw new Error(`could not run ${provider}: ${r.error}`)
@@ -52,8 +63,8 @@ export async function signIn(cfg, provider, { email, profile, dryRun = false, lo
 
   // Whoever is signed in there is who the account is, even if it is not the
   // address that was asked for.
-  cfg.accounts = cfg.accounts.filter(a => a.home !== home && !(a.provider === provider && a.email === who))
-  cfg.accounts.push({ provider, email: who, home })
+  cfg.accounts = cfg.accounts.filter(a => (!home || a.home !== home) && !(a.provider === provider && a.email === who))
+  cfg.accounts.push(home ? { provider, email: who, home } : { provider, email: who })
   // By profile name, not directory: "Profile 6" means nothing on another machine.
   if (profile && profile.email !== who) cfg.chrome[who] = profile.label
   save(cfg)

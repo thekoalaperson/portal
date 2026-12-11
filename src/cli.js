@@ -15,7 +15,7 @@ import { PROVIDERS, PROVIDER_ORDER } from './providers/index.js'
 import { allRecipes, BUILTIN, prepare, probe, runPrepared, shellish } from './recipes.js'
 import { locate, notFound, resolveAccounts, resolvePerson, resolveProfile } from './resolve.js'
 import * as store from './store.js'
-import { homeOf, inUse, installHook, share, unsharedMcp, VAR, writeChoice } from './use.js'
+import { homeOf, inUse, installHook, share, SWITCHABLE, unsharedMcp, VAR, writeChoice } from './use.js'
 import { home, nextLine } from './ui/home.js'
 import { interactive } from './ui/prompt.js'
 import { bold, dim, green, red, screen, yellow } from './ui/render.js'
@@ -90,7 +90,7 @@ async function cmdDetail(ctx, selector) {
   const t = resolveProfile(ctx.accounts, ctx.cfg, selector)
   if (!t.accounts.length) {
     const p = t.profile
-    return say(dim(`\n  "${selector}" is the Chrome profile "${p.label}"${p.email ? ` (${p.email})` : ''}, with no Claude or Codex account here\n  `) +
+    return say(dim(`\n  "${selector}" is the Chrome profile "${p.label}"${p.email ? ` (${p.email})` : ''}, with no Claude, Codex or agy account here\n  `) +
       `portal open ${selector}` + dim(' opens it · ') + `portal login gh ${selector}` + dim(' signs in there · ') + `portal login claude ${selector}` + dim(' adds an account\n'))
   }
   const snap = await snapshot(t.accounts)
@@ -213,10 +213,24 @@ async function cmdUse(ctx) {
   const provider = PROVIDERS[first] ? first : null
   const who = provider ? second : first
 
+  if (provider && !(provider in VAR)) {
+    throw new Error(`${provider} shares one login across CLI and app (no per-terminal switch) · switch with: portal login ${provider} ${who || '<who>'}`)
+  }
+
   const picks = {}   // provider -> account, or null for the default login
-  if (who?.toLowerCase() === 'default') for (const p of provider ? [provider] : PROVIDER_ORDER) picks[p] = null
+  let skipped = []
+  if (who?.toLowerCase() === 'default') for (const p of provider ? [provider] : SWITCHABLE) picks[p] = null
   else if (!who) picks[provider] = await pickNow(accounts, provider)
-  else for (const a of resolvePerson(provider ? accounts.filter(a => a.provider === provider) : accounts, who)) picks[a.provider] = a
+  else {
+    const matches = resolvePerson(provider ? accounts.filter(a => a.provider === provider) : accounts, who)
+    const canSwitch = matches.filter(a => a.provider in VAR)
+    skipped = matches.filter(a => !(a.provider in VAR))
+    if (canSwitch.length === 0) {
+      const only = skipped[0]
+      throw new Error(`${only.email} only has an ${only.provider} account, which shares one login across CLI and app · switch with: portal login ${only.provider} ${who}`)
+    }
+    for (const a of canSwitch) picks[a.provider] = a
+  }
 
   say('')
   for (const [p, account] of Object.entries(picks)) {
@@ -231,6 +245,9 @@ async function cmdUse(ctx) {
     if (own.length) say(dim(`           keeps its own ${own.join(', ')}`))
     const mcp = p === 'claude' ? unsharedMcp() : []
     if (mcp.length) say(yellow(`           your user MCP servers (${mcp.join(', ')}) live with the default login: add them here with claude mcp add`))
+  }
+  for (const a of skipped) {
+    say(dim(`  ${a.provider.padEnd(6)} · shares one login (switch with: portal login ${a.provider} ${who})`))
   }
   save(cfg)
   writeChoice(choiceOf(cfg, ctx.allAccounts))
@@ -254,7 +271,7 @@ function choiceOf(cfg, accounts) {
 
 function useStatus(ctx) {
   const { cfg } = ctx
-  const rows = PROVIDER_ORDER.map((p) => {
+  const rows = SWITCHABLE.map((p) => {
     const chosen = p in cfg.use
     const account = chosen && cfg.use[p] ? ctx.allAccounts.find(a => a.provider === p && a.email === cfg.use[p]) : ctx.allAccounts.find(a => a.provider === p && homeOf(a) === null)
     const here = inUse(ctx.allAccounts, p)
@@ -274,7 +291,7 @@ async function cmdLogin(ctx) {
   const { cfg, flags, accounts, passthrough } = ctx
   const [what, who, ...extra] = ctx.rest
   const recipes = allRecipes(cfg)
-  if (!what) throw new Error(`usage: portal login <claude|codex|${Object.keys(recipes).join('|')}> <who> [-- extra args]`)
+  if (!what) throw new Error(`usage: portal login <${PROVIDER_ORDER.join('|')}|${Object.keys(recipes).join('|')}> <who> [-- extra args]`)
 
   if (PROVIDERS[what]) {
     // A known account, or a new one named by its address or its Chrome
@@ -293,7 +310,7 @@ async function cmdLogin(ctx) {
   }
 
   const recipe = recipes[what]
-  if (!recipe) throw new Error(`no login recipe "${what}" · known: claude, codex, ${Object.keys(recipes).join(', ')}\n  add one: portal recipe add ${what} -- <command…>`)
+  if (!recipe) throw new Error(`no login recipe "${what}" · known: ${PROVIDER_ORDER.join(', ')}, ${Object.keys(recipes).join(', ')}\n  add one: portal recipe add ${what} -- <command…>`)
   const target = who ? resolveProfile(accounts, cfg, who) : null
   const profile = target?.profile ?? null
   if (who && !profile) throw new Error(`${target.email} has no Chrome profile · portal profile ${who} <profile>`)
@@ -308,13 +325,13 @@ async function cmdLogin(ctx) {
 
 async function cmdAdd(ctx) {
   const provider = ctx.rest[0]
-  if (provider && !PROVIDERS[provider]) throw new Error('usage: portal add [claude|codex]')
-  if (!interactive()) throw new Error('portal add asks which account and profile; run it in a terminal, or: portal login claude|codex <who>')
+  if (provider && !PROVIDERS[provider]) throw new Error(`usage: portal add [${PROVIDER_ORDER.join('|')}]`)
+  if (!interactive()) throw new Error(`portal add asks which account and profile; run it in a terminal, or: portal login ${PROVIDER_ORDER.join('|')} <who>`)
   const { Stopped, choose, close } = await import('./ui/prompt.js')
   const { pickProfile, reportSignIn } = await import('./setup.js')
   const { signIn } = await import('./signin.js')
   try {
-    const which = provider ?? await choose('add which kind of account?', ['claude', 'codex'])
+    const which = provider ?? await choose('add which kind of account?', PROVIDER_ORDER)
     const profile = await pickProfile(ctx.accounts, which)
     close()
     reportSignIn(await signIn(ctx.cfg, which, { email: profile?.email || undefined, profile, log: (s) => say(dim('  ' + s)) }), { indent: '  ' })
@@ -344,7 +361,7 @@ async function cmdName(ctx) {
   // alike, on any machine); a profile's own name for a profile signed into none.
   cfg.names[key] = target.email ?? { profile: target.profile.label }
   save(cfg)
-  say(dim(`"${name}" → ${target.email ?? `Chrome "${target.profile.label}"`}` + (target.accounts.length || !target.profile ? '' : ` · Chrome profile "${target.profile.label}", no Claude/Codex account`)))
+  say(dim(`"${name}" → ${target.email ?? `Chrome "${target.profile.label}"`}` + (target.accounts.length || !target.profile ? '' : ` · Chrome profile "${target.profile.label}", no Claude/Codex/agy account`)))
 }
 
 function cmdProfile(ctx) {
@@ -384,7 +401,7 @@ function cmdRenews(ctx) {
   const [who, date] = ctx.rest
   if (!who || !date || Number.isNaN(Date.parse(date))) throw new Error('usage: portal renews <who> <YYYY-MM-DD>   (the next date the plan renews)')
   const matches = resolvePerson(ctx.allAccounts, who)
-  const target = matches.find(a => a.provider === (ctx.flags.codex ? 'codex' : 'claude')) ?? matches[0]
+  const target = matches.find(a => a.provider === (ctx.flags.agy ? 'agy' : ctx.flags.codex ? 'codex' : 'claude')) ?? matches[0]
   ctx.cfg.renews[target.key] = new Date(date).toISOString().slice(0, 10)
   save(ctx.cfg)
   say(dim(`${target.provider} ${target.email} renews ${ctx.cfg.renews[target.key]}`))
@@ -432,6 +449,7 @@ function cmdRecipe(ctx) {
   const rows = [
     [bold('claude'), 'a Claude sign-in of its own', dim('claude auth login')],
     [bold('codex'), 'a Codex sign-in of its own', dim('codex login')],
+    [bold('agy'), 'switch the active Antigravity sign-in', dim('agy login')],
     ...Object.entries(allRecipes(cfg)).map(([k, r]) => [bold(k), BUILTIN[k] && !cfg.recipes[k] ? r.about : 'yours', dim(shellish(r.run).slice(0, 48))]),
   ]
   say(screen({ what: 'login recipes', rows, headers: ['name', 'what', 'runs'],
@@ -450,12 +468,17 @@ async function cmdCheck(ctx) {
     !res ? dim('—') : res.ok ? (known.has(res.text) ? green(res.text) : res.text) : yellow(res.text || 'not signed in'),
     dim(shellish(r.check)),
   ])
-  // What `claude` and `codex` reach from this terminal.
+  // What `claude`, `codex` and `agy` reach from this terminal.
   for (const provider of PROVIDER_ORDER) {
-    const here = inUse(ctx.allAccounts, provider)
-    const dir = process.env[VAR[provider]]
-    const from = !dir ? 'the default login' : ctx.cfg.use[provider] === here?.email ? 'portal use' : `$${VAR[provider]}`
-    rows.push([bold(provider), here ? green(here.email) : dim(dir ? `unknown: ${dir}` : '—'), dim(from)])
+    if (provider in VAR) {
+      const here = inUse(ctx.allAccounts, provider)
+      const dir = process.env[VAR[provider]]
+      const from = !dir ? 'the default login' : ctx.cfg.use[provider] === here?.email ? 'portal use' : `$${VAR[provider]}`
+      rows.push([bold(provider), here ? green(here.email) : dim(dir ? `unknown: ${dir}` : '—'), dim(from)])
+    } else {
+      const active = ctx.allAccounts.find(a => a.provider === provider && a.sources.includes('default'))
+      rows.push([bold(provider), active ? green(active.email) : dim('—'), dim(`${provider} login`)])
+    }
   }
   say(screen({ what: 'check', note: 'who each tool is signed in as', rows, headers: ['tool', 'signed in as', 'from'] }))
 }
@@ -477,7 +500,7 @@ function cmdUpdate() {
 // ----------------------------------------------------------------- help
 
 const HELP = `
-  ${bold('portal')} ${dim('— every Claude and Codex account in one place, each one a command away')}
+  ${bold('portal')} ${dim('— every Claude, Codex and agy account in one place, each one a command away')}
 
   ${bold('see')}
     portal                         what to use now, when to switch, and what's left on every account
@@ -488,7 +511,7 @@ const HELP = `
     portal history                 the last 24h of every week, as a line
     portal watch                   the home screen, refreshed every 5 minutes
     portal accounts                every account: its names, sign-in, Chrome profile, renewal
-    portal check                   who gcloud, gh, your recipes, claude and codex are signed in as
+    portal check                   who gcloud, gh, your recipes, claude, codex and agy are signed in as
       --all                          every window and model cap, not just what needs attention
 
   ${bold('open')}  ${dim('(in the account\'s own Chrome profile)')}
@@ -507,19 +530,20 @@ const HELP = `
 
   ${bold('sign in')}
     portal setup                   find accounts, sign in the ones that can't be read, add more
-    portal add [claude|codex]      add an account: pick its Chrome profile, sign in once
+    portal add [claude|codex|agy]  add an account: pick its Chrome profile, sign in once
     portal login claude <address>  the same without questions: by address or Chrome profile name
     portal login claude hash       give hash's Claude a sign-in of its own, so it's always readable
+    portal login agy work          switch agy's active login to work, in work's profile
     portal login google work       gcloud + Drive + ADC as work, the login page in work's profile
     portal login <recipe> <who>    gh, gcloud, adc, or your own  ${dim('-- passes flags through')}
     portal recipe add <name> -- <command {email}>      ${dim('register your own login, like an alias')}
 
   ${bold('names')}
     portal alias work acme         "work" now means that account   ${dim('portal alias work --remove')}
-    portal alias gh-work "GitHub Work"   a name for a Chrome profile, even one with no Claude/Codex account
+    portal alias gh-work "GitHub Work"   a name for a Chrome profile, even one with no AI account
     portal profiles                every Chrome profile: who it's signed in as, its names, its accounts
     portal profile <who> <profile> use a Chrome profile for an address no profile is signed into
-    portal renews <who> <date>     when a Claude plan renews (Codex knows its own)
+    portal renews <who> <date>     when a Claude/agy plan renews (Codex knows its own)
     portal hide <who> / show <who> keep an account off the screens  ${dim('(--hidden shows them)')}
     portal site add mail <url>     then: portal open mail work
     portal update                  get the latest portal

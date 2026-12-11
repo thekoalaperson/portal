@@ -1,6 +1,6 @@
 # portal
 
-Every Claude and Codex account you have, in one terminal screen: what's left on
+Every Claude, Codex and Antigravity (`agy`) account you have, in one terminal screen: what's left on
 each one, when it comes back, which one to use now, and when to switch. Each
 account's Chrome profile is one command away, and so are the logins you
 repeat (gcloud, gh, anything), each landing in the right profile.
@@ -41,9 +41,9 @@ adds `~/.local/bin` to your PATH if it isn't there, then offers to run
 Uninstall: `rm ~/.local/bin/portal && rm -rf ~/.portal`, plus `~/.config/portal`
 and `~/.local/share/portal` if you also want your settings and history gone.
 
-### From Claude Code or Codex
+### From Claude Code, Codex, or Antigravity
 
-The `plugin/` folder is a plugin for both. It lets the agent answer "which
+The `plugin/` folder is a plugin for all three. It lets the agent answer "which
 account should I use?", walk you through setup and add accounts, logins and
 names, all through the CLI:
 
@@ -55,6 +55,9 @@ names, all through the CLI:
 # Codex
 codex plugin marketplace add thekoalaperson/portal
 codex plugin add portal@portal
+
+# Antigravity CLI (from a local checkout)
+agy plugin install ~/.portal/plugin
 ```
 
 ## Setting up
@@ -74,6 +77,7 @@ Accounts portal finds on its own:
 | Where | What |
 |---|---|
 | `~/.claude`, `~/.codex` | the default Claude and Codex logins |
+| `agy login --status` | the active Antigravity CLI (`agy`) login |
 | portal's own sign-ins | `~/.local/share/portal/homes/*` |
 | [orca](https://github.com/stablyai/orca), when installed | every account orca manages (read-only) |
 | Chrome's `Local State` | which profile is signed into which address |
@@ -173,10 +177,16 @@ portal check                                # who each tool is signed in as
 ## How it reads usage, and what it never does
 
 - **Usage** comes from the same endpoints the official apps use:
-  `api.anthropic.com/api/oauth/usage` and `chatgpt.com/backend-api/wham/usage`.
-  Both are reads and use no quota. Neither is a documented public API, so a
-  provider change can break a reading. When a read fails, portal shows the last
-  reading, marked with its age.
+  `api.anthropic.com/api/oauth/usage` and `chatgpt.com/backend-api/wham/usage`,
+  and for `agy` from the official `agy usage --json` subcommand (Gemini Models
+  as the primary weekly/5h windows, with Claude and GPT models riding along as
+  `weekly:3p` / `5h:3p`). All are reads and use no quota. When a read fails,
+  portal shows the last reading, marked with its age.
+- **`agy` uses one active login per machine** (shared across the CLI, Desktop
+  App and IDE extensions, with no config-dir env var). Portal reads whichever
+  account is signed in via `agy login --status` and remembers previous `agy`
+  accounts so their last reading stays visible until you switch back with
+  `portal login agy <who>`. `portal use` switches `claude` and `codex` only.
 - **Identity** is checked before any number is believed: the default login
   holds whoever signed in last.
 - **Tokens are only read.** portal never refreshes, copies, stores or sends one
@@ -196,8 +206,8 @@ portal check                                # who each tool is signed in as
 - **A Claude sign-in lasts about four weeks past its last renewal.** An account
   nobody uses (no Claude Code, no portal run) for longer than that needs one
   more `portal login claude <who>`. `portal <who>` shows the date.
-- **Every sign-in goes through the vendor's own login**: `claude auth login` or
-  `codex login`.
+- **Every sign-in goes through the vendor's own login**: `claude auth login`,
+  `codex login`, or `agy login`.
 
 ## Files
 

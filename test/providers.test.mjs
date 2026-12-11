@@ -172,3 +172,123 @@ test('a Codex week started by one message is started, not "on first use"', async
   assert.equal(at(150).startsOnUse, undefined)
   assert.ok(at(150).resetAt > Date.now() + 167 * H)
 })
+
+test('agy normalises Gemini primary windows and 3p model-group caps', async () => {
+  const { normalize } = await import(join(root, 'src/providers/agy.js'))
+  const resetW = iso(48), reset5h = iso(3)
+  const windows = normalize({
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.72, reset_time: resetW },
+              { id: 'gemini-5h', window: '5h', remaining_fraction: 0.15, reset_time: reset5h },
+            ],
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [
+              { id: '3p-weekly', window: 'weekly', remaining_fraction: 1 },
+              { id: '3p-5h', window: '5h', remaining_fraction: 1 },
+            ],
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(windows.length, 4)
+  assert.equal(windows[0].kind, 'weekly')
+  assert.equal(Math.round(windows[0].usedPercent), 28)
+  assert.equal(windows[0].resetAt, Date.parse(resetW))
+  assert.equal(windows[1].kind, '5h')
+  assert.equal(Math.round(windows[1].usedPercent), 85)
+  assert.equal(windows[2].kind, 'weekly:3p')
+  assert.equal(windows[2].usedPercent, 0)
+  assert.equal(windows[2].startsOnUse, true)
+  assert.equal(windows[3].kind, '5h:3p')
+  assert.equal(windows[3].startsOnUse, true)
+})
+
+test('agy discovers the active login, reads usage via CLI, refuses wrong identity, and guides portal use', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-agy-'))
+  const home = join(dir, 'home'), portal = join(dir, 'portal'), bin = join(dir, 'bin')
+  for (const d of [join(home, '.gemini'), portal, bin]) mkdirSync(d, { recursive: true })
+  const keychain = join(dir, 'keychain.json')
+  writeFileSync(keychain, '{}')
+  // A second agy account remembered in config from an earlier session: must
+  // never receive the active account's quota.
+  writeFileSync(join(portal, 'config.json'), JSON.stringify({
+    version: 1,
+    names: { personal: 'solo@gmail.com', other: 'other@gmail.com' },
+    accounts: [{ provider: 'agy', email: 'other@gmail.com' }],
+  }))
+
+  const payload = {
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.65, reset_time: iso(36) },
+              { id: 'gemini-5h', window: '5h', remaining_fraction: 0.12, reset_time: iso(2) },
+            ],
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [
+              { id: '3p-weekly', window: 'weekly', remaining_fraction: 0.4, reset_time: iso(36) },
+              { id: '3p-5h', window: '5h', remaining_fraction: 1 },
+            ],
+          },
+        ],
+      },
+    },
+  }
+  writeFileSync(join(bin, 'agy'), `#!${process.execPath}
+const args = process.argv.slice(2)
+if (args[0] === 'login' && args[1] === '--status') {
+  console.log('Signed in as solo@gmail.com (Google OAuth).')
+  process.exit(0)
+}
+if (args[0] === 'usage' && args.includes('--json')) {
+  console.log(${JSON.stringify(JSON.stringify(payload))})
+  process.exit(0)
+}
+process.exit(1)
+`, { mode: 0o755 })
+
+  const env = { HOME: home, PORTAL_HOME: portal, PORTAL_FAKE_KEYCHAIN: keychain, PORTAL_NO_PROMPT: '1', PORTAL_NO_BROWSER: '1',
+    NO_COLOR: '1', COLUMNS: '92', PATH: `${bin}:${process.env.PATH}` }
+
+  const out = await runPortal(env, [])
+  assert.equal(typeof out, 'string', `portal failed: ${out.out}`)
+  assert.match(out, /agy\s+use solo/, out)
+  assert.match(out, /solo\s+\S+\s+65% left\s+\(3p 40%\)/, out)
+  assert.match(out, /5h 12% left/, out)
+  assert.match(out, /other\s+\S+\s+—\s+not signed in/, out)
+
+  const check = await runPortal(env, ['check'])
+  assert.match(check, /agy\s+solo@gmail\.com\s+agy login/, check)
+
+  const dry = await runPortal(env, ['login', 'agy', 'personal', '--dry-run'])
+  assert.match(dry, /would run: agy login/, dry)
+
+  const useAgy = await runPortal(env, ['use', 'agy', 'personal'])
+  assert.equal(useAgy.code, 1)
+  assert.match(useAgy.out, /shares one login.*portal login agy personal/, useAgy.out)
+
+  const useOnlyAgy = await runPortal(env, ['use', 'personal'])
+  assert.equal(useOnlyAgy.code, 1)
+  assert.match(useOnlyAgy.out, /portal login agy personal/, useOnlyAgy.out)
+
+  const json = JSON.parse(await runPortal(env, ['--json']))
+  assert.equal(json.find(a => a.email === 'solo@gmail.com')?.state, 'live')
+  assert.equal(json.find(a => a.email === 'other@gmail.com')?.state, 'none')
+})

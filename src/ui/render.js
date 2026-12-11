@@ -13,6 +13,7 @@ export const bold = code(1)
 export const red = code(31)
 export const green = code(32)
 export const yellow = code(33)
+export const blue = code(34)
 export const magenta = code(35)
 export const cyan = code(36)
 
@@ -136,13 +137,13 @@ export function shortEmail(email) {
   return domain === 'gmail.com' || domain === 'googlemail.com' ? local : domain ?? local
 }
 
-const TAG = { codex: cyan, claude: magenta }
+const TAG = { codex: cyan, claude: magenta, agy: blue }
 export const providerColor = (p) => TAG[p] ?? dim
 
 // A gauge of what is left: full when untouched, draining as it is used. Eighth-
 // blocks give ~8x the resolution of whole cells, which matters when the gap
 // between 39% and 37% left is the whole point.
-const EIGHTHS = ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉']
+const EIGHTHS = ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉', '█']
 export function meter(left, width = 10) {
   const clamped = Math.max(0, Math.min(100, left ?? 0))
   const exact = (clamped / 100) * width

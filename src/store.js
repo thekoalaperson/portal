@@ -268,7 +268,9 @@ function lastReading(account) {
 // Older readings stored the reset ChatGPT reported for it, a full week after
 // the reading; those are recognised the same way.
 function startsOnUse(account, kind, used, resetAt, at) {
-  return account.provider === 'codex' && kind === 'weekly' && used === 0 &&
+  if (used !== 0) return false
+  if (account.provider === 'agy' && kind.split(':')[0] === 'weekly') return resetAt == null
+  return account.provider === 'codex' && kind === 'weekly' &&
     (resetAt == null || Math.abs(resetAt - at - WEEK_MS) < UNSTARTED_SLACK_S * 1000)
 }
 
@@ -277,8 +279,8 @@ function startsOnUse(account, kind, used, resetAt, at) {
 // starts when the account is next used, so it has no next reset to show.
 function rollOver(w, provider) {
   if (!w.resetAt || w.resetAt > Date.now()) return w
-  // A Codex week, like every 5-hour window, starts again only on first use.
-  if (provider === 'codex' && w.kind === 'weekly') {
+  // A Codex or agy week, like every 5-hour window, starts again only on first use.
+  if ((provider === 'codex' && w.kind === 'weekly') || (provider === 'agy' && w.kind.split(':')[0] === 'weekly')) {
     return { ...w, usedPercent: 0, resetAt: null, startsOnUse: true }
   }
   const weekly = w.kind.split(':')[0] === 'weekly'

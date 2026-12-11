@@ -1,11 +1,11 @@
 ---
 name: portal
-description: Use when the user asks which Claude or Codex account to use, wants to switch the account `claude` or `codex` runs as, how much usage or quota is left, when limits reset or plans renew, wants to open Claude/ChatGPT/Codex or any site in the right Chrome profile, or wants to sign in an account or run a login (gcloud, gh, their own) in the right profile — through the `portal` CLI.
+description: Use when the user asks which Claude, Codex, or Antigravity (agy) account to use, wants to switch the account `claude`, `codex`, or `agy` runs as, how much usage or quota is left, when limits reset or plans renew, wants to open Claude/ChatGPT/Codex or any site in the right Chrome profile, or wants to sign in an account or run a login (gcloud, gh, their own) in the right profile — through the `portal` CLI.
 ---
 
 # portal
 
-`portal` is a CLI that knows every Claude and Codex account on this machine,
+`portal` is a CLI that knows every Claude, Codex, and Antigravity (`agy`) account on this machine,
 what's left on each, and which Chrome profile each one belongs to. Drive it;
 never read or handle tokens yourself.
 
@@ -15,7 +15,7 @@ never read or handle tokens yourself.
   (`left`, `resetAt`, `verdict`, `need`/`doing`/`peak` in %/h).
 - `portal next` — one line per provider: the account to use now.
 - `portal <who> --json` — one person's accounts in full.
-- `portal check` — who gcloud, gh, the user's own recipes, `claude` and `codex` are signed in as.
+- `portal check` — who gcloud, gh, the user's own recipes, `claude`, `codex`, and `agy` are signed in as.
 - `portal use` — which account `claude` and `codex` use in the user's terminals.
 
 The rule portal plans by: use the account whose weekly budget resets soonest
@@ -29,7 +29,7 @@ The rule portal plans by: use the account whose weekly budget resets soonest
    command one at a time. Each opens the sign-in page in that account's Chrome
    profile and waits until the user approves it in the browser.
 3. To add an account portal doesn't know yet:
-   `portal login claude|codex <address or Chrome profile name>`.
+   `portal login claude|codex|agy <address or Chrome profile name>`.
 4. Finish with `portal` and confirm every account reads live (no "last
    readings shown" line).
 
@@ -47,8 +47,9 @@ Names, logins and sites are like aliases:
 ## Acting (each opens a browser; tell the user before running)
 - `portal open claude|codex|chatgpt [who]` — the usage page, in that person's
   Chrome profile (`--chat` for a new chat); with no `who`, the account to use now.
-- `portal login claude|codex <who>` — give that account a sign-in of its own
-  (the official `claude auth login` / `codex login` in a dedicated config dir).
+- `portal login claude|codex|agy <who>` — for Claude/Codex, give that account a
+  sign-in of its own (in a dedicated config dir); for `agy`, switch the active
+  sign-in via `agy login` in that person's Chrome profile.
 - `portal login <recipe> <who> [-- flags]` — gcloud (`google`, `gcloud`, `adc`),
   `gh`, or a recipe the user added (`portal recipe` lists them).
 

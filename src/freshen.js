@@ -82,6 +82,7 @@ const RUN = { claude, codex }
 //   codex   any CODEX_HOME but ~/.codex, which the ChatGPT app and a bare
 //           `codex` keep fresh. orca never renews Codex tokens itself.
 export function renewable(provider, cred) {
+  if (provider === 'agy') return false
   if (provider === 'claude') return cred.source === 'portal' && !!cred.home
   return !!cred.home
 }
